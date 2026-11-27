@@ -28,3 +28,4 @@ The frontend can be deployed as a static site using GitHub Pages. A deployed web
 - Local conversation history
 - Model discovery when endpoint access is available
 - GitHub Pages build workflow
+\n\n## Backend deployment\n\nSee backend/ for the FastAPI service. Deploy it as a Docker Space, wait for model loading, and configure its URL in the frontend settings. The initial API supports chat and text/PDF uploads. Image and video understanding are not yet enabled.\n
