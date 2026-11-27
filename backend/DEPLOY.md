@@ -1,12 +1,11 @@
-# Deploy Lumen AI backend
+# Deploy Lumen AI backend on Render
 
-1. Create a Hugging Face account and a Docker Space named Lumen AI API.
-2. Copy the Space repository identifier (username/space-name).
-3. In the GitHub repository Settings, open Secrets and variables, Actions, and add:
-   - HF_TOKEN: a Hugging Face write token limited to the Space deployment you use.
-   - HF_SPACE: your Space repository identifier.
-4. Push changes to backend/ or manually run the Deploy Lumen Backend workflow.
-5. Wait for the Space build and model initialization. CPU model initialization can take several minutes.
-6. Set the backend URL in Lumen AI Settings and use Check connection.
+1. Open Render and sign in or create an account.
+2. Choose New Blueprint and connect the GitHub repository junior-pobee/Lumen-AI.
+3. Render reads the root render.yaml and creates the backend service.
+4. During setup, provide the HF_TOKEN environment secret. Create a Hugging Face token with Inference Providers access. Never paste the token into GitHub files or chat.
+5. Wait for the build to finish and open the service URL.
+6. Visit the service URL followed by /health to confirm it responds.
+7. In Lumen AI settings, enter the Render service URL and use Check connection.
 
-Keep tokens private. Do not place them in source code or chat. The current prototype endpoint is not yet equipped with production authentication, abuse protection or rate limiting. Do not treat it as a production service until those controls are implemented.
+This first cloud version runs the FastAPI backend on Render and routes chat generation to Hugging Face Inference Providers using an open-weight model. It does not yet self-host model weights. Free service availability, inference quota, and model provider availability can vary. Render free services sleep when idle and may have limited RAM and CPU. The backend is a prototype and needs abuse protection and stronger access controls before public production use.
