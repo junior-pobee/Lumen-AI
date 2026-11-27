@@ -1,48 +1,55 @@
 import os
-from typing import Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+import httpx
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import torch
+from pydantic import BaseModel, Field
 
 MODEL_ID = os.getenv("MODEL_ID", "Qwen/Qwen2.5-0.5B-Instruct")
-app = FastAPI(title="Lumen AI API", version="0.1.0")
-origins = os.getenv("CORS_ORIGINS", "*").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
-tokenizer = None
-model = None
-
-@app.on_event("startup")
-async def load_model():
-    global tokenizer, model
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_ID, torch_dtype=torch.float32, low_cpu_mem_usage=True)
-    model.eval()
+HF_TOKEN = os.getenv("HF_TOKEN", "")
+HF_URL = "https://router.huggingface.co/v1/chat/completions"
+app = FastAPI(title="Lumen AI API", version="0.2.0")
+origins = os.getenv("CORS_ORIGINS", "https://junior-pobee.github.io").split(",")
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 class ChatRequest(BaseModel):
-    messages: list
-    max_new_tokens: Optional[int] = 512
+    messages: list[dict] = Field(min_length=1, max_length=30)
+    max_new_tokens: int = Field(default=512, ge=1, le=1024)
 
 @app.get("/")
 async def root():
-    return {"service": "Lumen AI", "status": "ready" if model is not None else "loading"}
+    return {"service": "Lumen AI", "status": "ready" if HF_TOKEN else "needs_configuration"}
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "model": MODEL_ID, "loaded": model is not None}
+    return {"status": "ok", "model": MODEL_ID, "configured": bool(HF_TOKEN)}
 
 @app.post("/chat")
 async def chat(payload: ChatRequest):
-    if model is None or tokenizer is None:
-        raise HTTPException(503, "Model is still loading.")
-    messages = payload.messages[-12:]
-    prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer(prompt, return_tensors="pt")
-    with torch.inference_mode():
-        outputs = model.generate(**inputs, max_new_tokens=min(max(payload.max_new_tokens or 512, 1), 1024), do_sample=True, temperature=0.7, top_p=0.9, pad_token_id=tokenizer.eos_token_id)
-    answer = tokenizer.decode(outputs[0][inputs.input_ids.shape[1]:], skip_special_tokens=True).strip()
-    return {"response": answer, "model": MODEL_ID}
+    if not HF_TOKEN:
+        raise HTTPException(503, "The backend owner must configure the HF_TOKEN secret.")
+    messages = payload.messages[-20:]
+    for message in messages:
+        if message.get("role") not in {"system", "user", "assistant"}:
+            raise HTTPException(400, "Unsupported message role.")
+        content = message.get("content", "")
+        if not isinstance(content, str) or len(content) > 120000:
+            raise HTTPException(400, "Message content is invalid or too large.")
+    body = {"model": MODEL_ID, "messages": messages, "max_tokens": payload.max_new_tokens, "temperature": 0.7}
+    headers = {"Authorization": f"Bearer {HF_TOKEN}", "Content-Type": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            response = await client.post(HF_URL, headers=headers, json=body)
+        if response.status_code >= 400:
+            raise HTTPException(response.status_code if response.status_code < 500 else 502, "Model provider could not complete the request.")
+        data = response.json()
+        answer = data["choices"][0]["message"]["content"]
+        return {"response": answer, "model": MODEL_ID}
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, "The model request timed out.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "The model provider is temporarily unavailable.") from exc
+    except (KeyError, IndexError, TypeError) as exc:
+        raise HTTPException(502, "The model provider returned an unexpected response.") from exc
 
 @app.post("/upload")
 async def upload(file: UploadFile = File(...)):
@@ -61,5 +68,5 @@ async def upload(file: UploadFile = File(...)):
         except Exception as exc:
             raise HTTPException(400, "Could not extract text from this PDF.") from exc
     else:
-        raise HTTPException(415, "This initial release supports text-based files and PDFs. Image and video understanding are being added.")
+        raise HTTPException(415, "This initial release supports text-based files and PDFs.")
     return {"filename": name, "text": text[:120000]}
