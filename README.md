@@ -1,31 +1,23 @@
 # Lumen AI
 
-Lumen AI is a self-host-first AI platform. Its initial architecture connects a web interface to a model served locally through Ollama, without a hosted AI-provider API.
+Lumen AI is an experimental assistant project using a web interface and an open-weight model accessed through a backend.
 
-## Development
+## Frontend
 
-1. Install Node.js 20 or newer.
-2. Install dependencies with `npm install`.
-3. Run `npm run dev`.
-4. Install Ollama on the machine running the model, pull a compatible model, and run Ollama.
-5. Configure the endpoint and model name in Settings.
+The frontend is a static site deployable on GitHub Pages.
 
-A static website does not host the model weights. Local inference requires a computer or server with sufficient resources.
+## Backend
 
-## Browser access
+The FastAPI service is in `backend/`. The initial cloud setup runs the API on Render and uses Hugging Face Inference Providers for model inference. It is not yet self-hosting model weights.
 
-Configure Ollama's allowed browser origins for the development site. Do not expose an unauthenticated Ollama endpoint to the public internet. For remote use, deploy a protected backend proxy with authentication and rate limits.
+See `backend/DEPLOY.md` for deployment steps.
 
-## Deployment
-
-The frontend can be deployed as a static site using GitHub Pages. A deployed website cannot access a visitor's local model unless the visitor runs and configures the local runtime and browser access is permitted.
-
-## Current foundation
+## Current capabilities
 
 - Responsive chat interface
-- Streaming model responses
-- Ollama-compatible endpoint configuration
 - Local conversation history
-- Model discovery when endpoint access is available
-- GitHub Pages build workflow
-\n\n## Backend deployment\n\nSee backend/ for the FastAPI service. Deploy it as a Docker Space, wait for model loading, and configure its URL in the frontend settings. The initial API supports chat and text/PDF uploads. Image and video understanding are not yet enabled.\n
+- Backend health check
+- Text and PDF file extraction
+- Model response generation through the configured provider
+
+Image/video understanding, voice, live research tools, streaming, persistent server-side memory, and production access controls are not yet implemented.
