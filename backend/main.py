@@ -1,8 +1,12 @@
 import os
+import logging
 import httpx
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("lumen-ai")
 
 MODEL_ID = os.getenv("MODEL_ID", "Qwen/Qwen2.5-0.5B-Instruct")
 HF_TOKEN = os.getenv("HF_TOKEN", "")
@@ -40,13 +44,16 @@ async def chat(payload: ChatRequest):
         async with httpx.AsyncClient(timeout=90) as client:
             response = await client.post(HF_URL, headers=headers, json=body)
         if response.status_code >= 400:
+            logger.error("Hugging Face provider error: status=%s body=%s", response.status_code, response.text[:1500])
             raise HTTPException(response.status_code if response.status_code < 500 else 502, "Model provider could not complete the request.")
         data = response.json()
         answer = data["choices"][0]["message"]["content"]
         return {"response": answer, "model": MODEL_ID}
     except httpx.TimeoutException as exc:
+        logger.exception("Hugging Face provider request timed out")
         raise HTTPException(504, "The model request timed out.") from exc
     except httpx.HTTPError as exc:
+        logger.exception("Hugging Face provider connection failed")
         raise HTTPException(502, "The model provider is temporarily unavailable.") from exc
     except (KeyError, IndexError, TypeError) as exc:
         raise HTTPException(502, "The model provider returned an unexpected response.") from exc
